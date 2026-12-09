@@ -14,18 +14,23 @@ namespace Sitbio.Desktop.ViewModels;
 /// J-07 (HU-017): para quien reporta fallas (AC-02 y AC-04) la campana también muestra los cambios de estado de sus
 /// propios tiquetes desde la última vez que los vio (fecha guardada en las preferencias de la estación, por usuario).
 /// Abrir el panel los da por vistos; abrir uno lleva a UI-010 con ese tiquete.
+/// El Técnico (AC-03) recibe en la campana sus órdenes asignadas desde la última revisión; abrir una lleva a UI-012.
 /// </summary>
 public partial class CentroAlertasViewModel(
     IServicioMantenimiento servicio,
     IServicioTiquetes? tiquetes = null,
     SesionActual? sesion = null,
     IServicioPreferencias? preferencias = null,
-    TimeProvider? tiempo = null) : ObservableObject, ISolicitaNavegacion
+    TimeProvider? tiempo = null,
+    IServicioOrdenes? ordenes = null) : ObservableObject, ISolicitaNavegacion
 {
     public const string IdPantalla = "UI-016";
 
     /// <summary>Días hacia atrás de los cambios de tiquetes que se consultan (los mismos que cubre la API).</summary>
     public const int DiasCambios = 30;
+
+    /// <summary>Días hacia atrás de las asignaciones de órdenes que se consultan en la campana del técnico.</summary>
+    public const int DiasNovedades = 30;
 
     /// <summary>Roles con campana: los que reciben alertas de vencimiento y los que reportan fallas.</summary>
     public static IReadOnlyList<string> Roles { get; } = ["AC-02", "AC-03", "AC-04"];
@@ -36,10 +41,14 @@ public partial class CentroAlertasViewModel(
     /// <summary>Roles que reportan fallas y reciben los cambios de sus tiquetes (J-07).</summary>
     public static IReadOnlyList<string> RolesMisTiquetes { get; } = ["AC-02", "AC-04"];
 
+    /// <summary>Rol que recibe el aviso de las órdenes que se le asignaron.</summary>
+    public static IReadOnlyList<string> RolesMisOrdenes { get; } = ["AC-03"];
+
     private readonly TimeProvider _tiempo = tiempo ?? TimeProvider.System;
     private readonly HashSet<string> _revisadas = [];
     private int _consulta;
     private int _consultaCambios;
+    private int _consultaNovedades;
 
     public event EventHandler<SolicitudNavegacion>? NavegacionSolicitada;
 
@@ -52,6 +61,9 @@ public partial class CentroAlertasViewModel(
 
     /// <summary>Cambios de los tiquetes propios: quien reporta, si hay servicio de tiquetes.</summary>
     public bool VeMisTiquetes => tiquetes is not null && (Rol is null || RolesMisTiquetes.Contains(Rol));
+
+    /// <summary>Órdenes asignadas al técnico, si hay servicio de órdenes.</summary>
+    public bool VeMisOrdenes => ordenes is not null && (Rol is null || RolesMisOrdenes.Contains(Rol));
 
     public string Titulo => VeVencimientos ? "Centro de alertas" : "Notificaciones";
 
@@ -97,6 +109,25 @@ public partial class CentroAlertasViewModel(
     [NotifyPropertyChangedFor(nameof(SinCambios))]
     private bool _cambiosCargados;
 
+    // ---------- Campana del técnico: órdenes asignadas ----------
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HayNovedades), nameof(SinNovedades))]
+    private IReadOnlyList<FilaNovedadOrden> _novedades = [];
+
+    /// <summary>Asignaciones que llegaron después de la última vez que el técnico abrió la campana.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(Pendientes), nameof(HayPendientes), nameof(TextoPendientes), nameof(HayNovedadesSinLeer))]
+    private int _novedadesSinLeer;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(SinNovedades))]
+    private Aviso? _avisoNovedades;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(SinNovedades))]
+    private bool _novedadesCargadas;
+
     public bool Cargado { get; private set; }
 
     public bool SinAlertas => VeVencimientos && Cargado && !Cargando && Aviso is null && Filas.Count == 0;
@@ -107,24 +138,31 @@ public partial class CentroAlertasViewModel(
 
     public bool SinCambios => CambiosCargados && AvisoCambios is null && Cambios.Count == 0;
 
+    public bool HayNovedades => Novedades.Count > 0;
+
+    public bool HayNovedadesSinLeer => NovedadesSinLeer > 0;
+
+    public bool SinNovedades => NovedadesCargadas && AvisoNovedades is null && Novedades.Count == 0;
+
     /// <summary>Alertas de vencimiento sin revisar: marcan el módulo de Mantenimientos en el riel.</summary>
     public bool HayVencimientosPendientes => Filas.Any(f => !f.Revisada);
 
-    /// <summary>El número de la campana: alertas sin revisar y cambios de tiquetes sin leer.</summary>
-    public int Pendientes => Filas.Count(f => !f.Revisada) + CambiosSinLeer;
+    /// <summary>El número de la campana: alertas sin revisar, cambios de tiquetes sin leer y órdenes nuevas.</summary>
+    public int Pendientes => Filas.Count(f => !f.Revisada) + CambiosSinLeer + NovedadesSinLeer;
 
     public bool HayPendientes => Pendientes > 0;
 
     public bool HayRevisadas => Filas.Any(f => f.Revisada);
 
-    public string TextoPendientes => (VeVencimientos, Pendientes) switch
+    public string TextoPendientes => (VeVencimientos, Pendientes, NovedadesSinLeer) switch
     {
-        (true, 0) => "Sin alertas pendientes",
-        (true, 1) => "1 alerta pendiente",
-        (true, var n) => $"{n} alertas pendientes",
-        (false, 0) => "Sin novedades de tus tiquetes",
-        (false, 1) => "1 novedad de tus tiquetes",
-        (false, var n) => $"{n} novedades de tus tiquetes",
+        (true, 0, _) => "Sin alertas pendientes",
+        (true, var n, var ordenes) when ordenes == n => n == 1 ? "1 orden nueva" : $"{n} órdenes nuevas",
+        (true, 1, _) => "1 alerta pendiente",
+        (true, var n, _) => $"{n} alertas pendientes",
+        (false, 0, _) => "Sin novedades de tus tiquetes",
+        (false, 1, _) => "1 novedad de tus tiquetes",
+        (false, var n, _) => $"{n} novedades de tus tiquetes",
     };
 
     public string TextoAnticipacion => $"Mantenimientos y calibraciones de los próximos {DiasAnticipacion} días y los vencidos.";
@@ -133,6 +171,7 @@ public partial class CentroAlertasViewModel(
     private async Task CargarAsync()
     {
         var cambios = VeMisTiquetes ? CargarCambiosAsync() : Task.CompletedTask;
+        var novedades = VeMisOrdenes ? CargarNovedadesAsync() : Task.CompletedTask;
         if (VeVencimientos)
         {
             await CargarVencimientosAsync();
@@ -142,7 +181,7 @@ public partial class CentroAlertasViewModel(
             Cargado = true;
         }
 
-        await cambios;
+        await Task.WhenAll(cambios, novedades);
     }
 
     private async Task CargarVencimientosAsync()
@@ -238,6 +277,73 @@ public partial class CentroAlertasViewModel(
         }
     }
 
+    /// <summary>Campana del técnico: asignaciones propias; las posteriores a la última revisión cuentan como nuevas.</summary>
+    [RelayCommand]
+    private async Task CargarNovedadesAsync()
+    {
+        var consulta = ++_consultaNovedades;
+        try
+        {
+            var ahora = _tiempo.GetUtcNow();
+            var lista = await ordenes!.MisNovedadesAsync(ahora.AddDays(-DiasNovedades), CancellationToken.None);
+            if (consulta != _consultaNovedades)
+            {
+                return;
+            }
+
+            var vista = UsuarioId is { } usuario ? preferencias?.Leer().RevisionOrdenesDe(usuario) : null;
+            var filas = lista.Select(o => new FilaNovedadOrden(o, false, ahora)).ToList();
+            Novedades = filas.Select(f => f with { Nuevo = vista is null || f.Fecha > vista }).ToList();
+            NovedadesSinLeer = Novedades.Count(n => n.Nuevo);
+            AvisoNovedades = null;
+            if (Abierto)
+            {
+                MarcarNovedadesVistas();
+            }
+        }
+        catch (ErrorApi error)
+        {
+            if (consulta != _consultaNovedades)
+            {
+                return;
+            }
+
+            Novedades = [];
+            NovedadesSinLeer = 0;
+            AvisoNovedades = new Aviso(
+                error.SinConexion ? "Sin conexión" : "No se pudieron consultar tus órdenes",
+                error.Message,
+                error.SinConexion ? "MSG-011" : error.Codigo,
+                PuedeReintentar: true);
+        }
+        finally
+        {
+            if (consulta == _consultaNovedades)
+            {
+                NovedadesCargadas = true;
+            }
+        }
+    }
+
+    /// <summary>Guarda como vista la asignación más reciente y quita el número; las filas siguen marcadas como nuevas.</summary>
+    private void MarcarNovedadesVistas()
+    {
+        NovedadesSinLeer = 0;
+        if (Novedades.Count == 0 || preferencias is null || UsuarioId is not { } usuario)
+        {
+            return;
+        }
+
+        var ultimo = Novedades.Max(n => n.Fecha);
+        var actuales = preferencias.Leer();
+        if (actuales.RevisionOrdenesDe(usuario) is { } anterior && anterior >= ultimo)
+        {
+            return;
+        }
+
+        preferencias.Guardar(actuales.ConRevisionOrdenes(usuario, ultimo));
+    }
+
     /// <summary>Guarda como vista la fecha del cambio más reciente y quita el número; las filas siguen marcadas como nuevas.</summary>
     private void MarcarCambiosVistos()
     {
@@ -327,6 +433,19 @@ public partial class CentroAlertasViewModel(
 
         Abierto = false;
         NavegacionSolicitada?.Invoke(this, new SolicitudNavegacion(SeguimientoViewModel.IdPantalla, fila.Cambio.Codigo));
+    }
+
+    /// <summary>Campana del técnico: abre la orden asignada en UI-012 y cierra el panel.</summary>
+    [RelayCommand]
+    private void AbrirNovedad(FilaNovedadOrden? fila)
+    {
+        if (fila is null)
+        {
+            return;
+        }
+
+        Abierto = false;
+        NavegacionSolicitada?.Invoke(this, new SolicitudNavegacion(OrdenesViewModel.IdPantalla, fila.Orden.Id.ToString()));
     }
 }
 
@@ -430,4 +549,37 @@ public sealed record FilaCambioTiquete(CambioMiTiquete Cambio, bool Nuevo, DateT
             _ => $"Hace {(int)lapso.TotalDays} días",
         };
     }
+}
+
+/// <summary>Campana del técnico: una orden que se le asignó, como la muestra UI-016.</summary>
+public sealed record FilaNovedadOrden(Orden Orden, bool Nuevo, DateTimeOffset Ahora)
+{
+    public DateTimeOffset Fecha => Orden.FechaAsignacion ?? Orden.FechaCreacion ?? Ahora;
+
+    public string Titulo => string.IsNullOrWhiteSpace(Orden.CodigoTiquete)
+        ? $"Orden en {Orden.PlacaInventario}"
+        : $"Orden del tiquete {Orden.CodigoTiquete}";
+
+    public string Equipo => $"{Orden.PlacaInventario} · {Orden.TipoEquipo}";
+
+    public string Texto => Orden.TipoMantenimiento == "preventivo"
+        ? "Se te asignó una orden preventiva."
+        : "Se te asignó una orden correctiva.";
+
+    public string Estado => EstadosOrden.Nombre(Orden.Estado);
+
+    public string Prioridad => Orden.Prioridad switch
+    {
+        "critica" => "Prioridad crítica",
+        "alta" => "Prioridad alta",
+        "media" => "Prioridad media",
+        "baja" => "Prioridad baja",
+        _ => $"Prioridad {Orden.Prioridad}",
+    };
+
+    public string Cuando => FilaCambioTiquete.Relativo(Fecha, Ahora);
+
+    public string Detalle => $"{Prioridad} · {Cuando}";
+
+    public string Icono => IconosTipoEquipo.Clave(Orden.TipoEquipo);
 }

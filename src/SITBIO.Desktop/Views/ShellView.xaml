@@ -449,6 +449,48 @@
           </StackPanel>
           <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
             <StackPanel Margin="24,0,24,24">
+              <!-- Campana del técnico: órdenes que se le asignaron (AC-03) -->
+              <StackPanel Margin="0,0,0,16" Visibility="{Binding VeMisOrdenes, Converter={StaticResource Visible}}">
+                <TextBlock Text="TUS ÓRDENES" Style="{StaticResource Overline}" Margin="0,0,0,8" />
+                <Border Style="{StaticResource InfoBar}" Background="{DynamicResource Brush.DangerSoft}" BorderBrush="{DynamicResource Brush.Danger}"
+                        Margin="0,0,0,8" Visibility="{Binding AvisoNovedades, Converter={StaticResource NuloVisible}}">
+                  <StackPanel>
+                    <TextBlock Text="{Binding AvisoNovedades.Titulo}" FontWeight="SemiBold" Foreground="{DynamicResource Brush.DangerText}" TextWrapping="Wrap" />
+                    <TextBlock Text="{Binding AvisoNovedades.Mensaje}" Foreground="{DynamicResource Brush.Text}" TextWrapping="Wrap" Margin="0,3,0,0" />
+                  </StackPanel>
+                </Border>
+                <TextBlock Text="Sin órdenes nuevas en los últimos 30 días." Style="{StaticResource Muted}" FontSize="13" TextWrapping="Wrap"
+                           Visibility="{Binding SinNovedades, Converter={StaticResource Visible}}" />
+                <ItemsControl ItemsSource="{Binding Novedades}" Focusable="False" AutomationProperties.Name="Órdenes asignadas">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                      <Border Padding="14,12" Margin="0,0,0,10" CornerRadius="{StaticResource Radius.Card}" BorderThickness="1"
+                              BorderBrush="{DynamicResource Brush.Border}" Background="{DynamicResource Brush.Surface}">
+                        <DockPanel>
+                          <Ellipse DockPanel.Dock="Left" Width="8" Height="8" Fill="{DynamicResource Brush.Primary}" VerticalAlignment="Top" Margin="0,6,10,0"
+                                   Visibility="{Binding Nuevo, Converter={StaticResource Visible}}" AutomationProperties.Name="Nueva asignación" />
+                          <StackPanel>
+                            <DockPanel>
+                              <TextBlock DockPanel.Dock="Right" Text="{Binding Estado}" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource Brush.Text2}" Margin="8,0,0,0" />
+                              <TextBlock Text="{Binding Titulo}" FontWeight="SemiBold" Foreground="{DynamicResource Brush.Text}" TextTrimming="CharacterEllipsis" />
+                            </DockPanel>
+                            <TextBlock Text="{Binding Texto}" FontSize="13" Foreground="{DynamicResource Brush.Text}" TextWrapping="Wrap" Margin="0,3,0,0" />
+                            <TextBlock Text="{Binding Equipo}" Style="{StaticResource Muted}" FontSize="12" TextWrapping="Wrap" Margin="0,2,0,0" />
+                            <DockPanel Margin="0,4,0,0">
+                              <Button DockPanel.Dock="Right" Content="Ver orden" Style="{StaticResource LinkButton}" FontSize="13"
+                                      Command="{Binding DataContext.AbrirNovedadCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                      CommandParameter="{Binding}" AutomationProperties.Name="{Binding Titulo, StringFormat='Ver {0}'}" />
+                              <TextBlock Text="{Binding Detalle}" Style="{StaticResource Muted}" FontSize="12" VerticalAlignment="Center" />
+                            </DockPanel>
+                          </StackPanel>
+                        </DockPanel>
+                      </Border>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <TextBlock Text="VENCIMIENTOS" Style="{StaticResource Overline}" Margin="0,16,0,0" />
+              </StackPanel>
+
               <!-- J-07: cambios de estado de los tiquetes que reportó quien está en la sesión (AC-02 y AC-04) -->
               <StackPanel Margin="0,0,0,16" Visibility="{Binding VeMisTiquetes, Converter={StaticResource Visible}}">
                 <TextBlock Text="TUS TIQUETES" Style="{StaticResource Overline}" Margin="0,0,0,8" />

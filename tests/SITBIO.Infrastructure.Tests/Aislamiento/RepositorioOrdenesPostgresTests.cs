@@ -164,6 +164,36 @@ public class RepositorioOrdenesPostgresTests : IAsyncLifetime
     }
 
     [FactIntegracion(Variable)]
+    public async Task NovedadesAsignadas_SoloLasDelTecnicoDesdeLaFecha_YDeLaMasRecienteALaMasAntigua()
+    {
+        var tiqueteViejo = await Reportar();
+        var tiqueteNuevo = await Reportar();
+        var tiqueteFuera = await Reportar();
+        var tiqueteOtroTecnico = await Reportar();
+        var ahora = new DateTimeOffset(2026, 11, 13, 15, 0, 0, TimeSpan.Zero);
+        var vieja = await Asignar(tiqueteViejo, _tecnicoA, ahora.AddDays(-10));
+        var nueva = await Asignar(tiqueteNuevo, _tecnicoA, ahora.AddDays(-1));
+        _ = await Asignar(tiqueteFuera, _tecnicoA, ahora.AddDays(-40));
+        _ = await Asignar(tiqueteOtroTecnico, _otroTecnicoA, ahora.AddDays(-1));
+
+        var (contexto, ordenes, _) = Crear(_tenantA);
+        await using (contexto)
+        {
+            var recientes = await ordenes.NovedadesAsignadasAsync(_tecnicoA, ahora.AddDays(-30), 50, CancellationToken.None);
+
+            Assert.Equal([nueva, vieja], recientes.Select(n => n.Orden.Id));
+            Assert.All(recientes, n => Assert.Equal(_tecnicoA, n.Orden.TecnicoId));
+            Assert.Equal([nueva], (await ordenes.NovedadesAsignadasAsync(_tecnicoA, ahora.AddDays(-30), 1, CancellationToken.None)).Select(n => n.Orden.Id));
+        }
+
+        var (ajeno, ordenesB, _) = Crear(_tenantB);
+        await using (ajeno)
+        {
+            Assert.Empty(await ordenesB.NovedadesAsignadasAsync(_tecnicoA, ahora.AddDays(-30), 50, CancellationToken.None));
+        }
+    }
+
+    [FactIntegracion(Variable)]
     public async Task Guardar_IniciaLaOrdenEnlazaLaIntervencion_YElTiqueteQuedaEnEjecucion()
     {
         var tiqueteId = await Reportar();

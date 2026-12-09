@@ -46,6 +46,14 @@ public sealed class RepositorioOrdenes(SitbioDbContext contexto) : IRepositorioO
     public Task<OrdenLeida?> ObtenerAsync(Guid id, Guid? tecnicoId, CancellationToken cancellationToken) =>
         Leer(Filtrar(tecnicoId).Where(o => o.Id == id)).SingleOrDefaultAsync(cancellationToken);
 
+    public async Task<IReadOnlyList<OrdenLeida>> NovedadesAsignadasAsync(Guid tecnicoId, DateTimeOffset desde, int maximo, CancellationToken cancellationToken) =>
+        await Leer(Filtrar(tecnicoId)
+                .Where(o => o.FechaAsignacion >= desde)
+                .OrderByDescending(o => o.FechaAsignacion)
+                .ThenByDescending(o => o.Id)
+                .Take(maximo))
+            .ToListAsync(cancellationToken);
+
     public Task<Tiquete?> TiqueteAsync(Guid id, CancellationToken cancellationToken) =>
         contexto.Tiquetes.SingleOrDefaultAsync(t => t.Id == id, cancellationToken);
 

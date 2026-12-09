@@ -2,10 +2,18 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y versionado semántico (`vMAJOR.MINOR.PATCH`, DOC-06 12).
 
-## [Sin publicar]
+## [1.4.0] - 2026-12-08
+
+Notificaciones de asignación para el Técnico de Mantenimiento (AC-03) en la campana, además del túnel para usar la aplicación desde otros equipos y el ícono del ejecutable. Incluye todo lo de la versión 1.3.0.
 
 ### Agregado
 - Notificaciones de asignación para el Técnico de Mantenimiento (AC-03): `GET /api/v1/ordenes/mis-novedades?desde=` y campana con el número de órdenes nuevas; «Ver orden» abre UI-012 y la campana se actualiza cada 30 segundos mientras la sesión está abierta.
+- `scripts/tunel.ps1`: usar la aplicación desde otros equipos sin servidor en la nube. Levanta PostgreSQL y MongoDB, inicia la API en modo Production con la configuración de los user-secrets o de las variables de entorno (sin mostrarla ni escribirla en archivos) y la publica con un túnel rápido de Cloudflare; la dirección se escribe en el asistente del instalador. Requiere `cloudflared` (#65).
+- Ícono de SITBIO en el ejecutable, el acceso directo, el menú Inicio y el instalador (#66).
+
+### Cambiado
+- La API toma la IP real de `X-Forwarded-For` solo cuando la petición llega del propio equipo, para que detrás del túnel el límite de intentos de inicio de sesión y la bitácora vean a cada usuario por separado (#65).
+- Versión del producto 1.4.0 (`Directory.Build.props`).
 
 ## [1.3.0] - 2026-11-21
 

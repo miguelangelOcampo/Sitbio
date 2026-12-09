@@ -29,7 +29,15 @@ public static class Temas
 /// J-07: por usuario (id de la sesión), fecha del último cambio de sus tiquetes que ya vio en la campana. Es por
 /// usuario porque la estación puede ser compartida.
 /// </param>
-public sealed record Preferencias(string Tema = Temas.Sistema, bool VerFotosEquipo = true, IReadOnlyDictionary<string, DateTimeOffset>? RevisionTiquetes = null)
+/// <param name="RevisionOrdenes">
+/// Campana del técnico: por usuario, fecha de la asignación de orden más reciente que ya vio. Es independiente
+/// de <paramref name="RevisionTiquetes"/> porque los dos avisos son de roles distintos.
+/// </param>
+public sealed record Preferencias(
+    string Tema = Temas.Sistema,
+    bool VerFotosEquipo = true,
+    IReadOnlyDictionary<string, DateTimeOffset>? RevisionTiquetes = null,
+    IReadOnlyDictionary<string, DateTimeOffset>? RevisionOrdenes = null)
 {
     /// <summary>Último cambio visto por el usuario; null si nunca abrió la campana en esta estación.</summary>
     public DateTimeOffset? RevisionDe(Guid usuarioId) =>
@@ -41,6 +49,18 @@ public sealed record Preferencias(string Tema = Temas.Sistema, bool VerFotosEqui
         var revision = RevisionTiquetes is null ? new Dictionary<string, DateTimeOffset>() : new Dictionary<string, DateTimeOffset>(RevisionTiquetes);
         revision[usuarioId.ToString()] = fecha;
         return this with { RevisionTiquetes = revision };
+    }
+
+    /// <summary>Última asignación de orden vista por el usuario; null si nunca abrió la campana en esta estación.</summary>
+    public DateTimeOffset? RevisionOrdenesDe(Guid usuarioId) =>
+        RevisionOrdenes?.TryGetValue(usuarioId.ToString(), out var fecha) == true ? fecha : null;
+
+    /// <summary>Las mismas preferencias con la última asignación de orden vista por el usuario.</summary>
+    public Preferencias ConRevisionOrdenes(Guid usuarioId, DateTimeOffset fecha)
+    {
+        var revision = RevisionOrdenes is null ? new Dictionary<string, DateTimeOffset>() : new Dictionary<string, DateTimeOffset>(RevisionOrdenes);
+        revision[usuarioId.ToString()] = fecha;
+        return this with { RevisionOrdenes = revision };
     }
 }
 

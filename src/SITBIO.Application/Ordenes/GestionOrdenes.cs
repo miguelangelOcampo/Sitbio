@@ -25,6 +25,12 @@ public sealed class GestionOrdenes(
 
     public const string MensajeRn003 = "Solo puedes asignar la orden a un Técnico de Mantenimiento activo de tu institución (RN-003).";
 
+    /// <summary>Días hacia atrás de las asignaciones que se muestran en la campana del técnico.</summary>
+    public const int DiasNovedades = 30;
+
+    /// <summary>Máximo de asignaciones recientes que devuelve la campana.</summary>
+    public const int MaximoNovedades = 50;
+
     /// <summary>
     /// CA-HU-004-01: crea la orden del tiquete «recibido» para un técnico activo; el tiquete pasa a
     /// «asignado» y la orden queda en el panel del técnico. CA-HU-004-02: un usuario inactivo o sin rol
@@ -84,6 +90,18 @@ public sealed class GestionOrdenes(
         var tecnico = SoloAsignadas() ?? (filtro.AsignadasAMi ? contexto.UsuarioId : null);
         var (items, total) = await repositorio.ListarAsync(filtro with { Estado = estado }, tecnico, cancellationToken);
         return new Pagina<OrdenDto>(items.Select(OrdenDto.Desde).ToList(), filtro.Pagina, filtro.Tamano, total);
+    }
+
+    /// <summary>
+    /// Campana del técnico: sus órdenes asignadas desde <paramref name="desde"/> o, si viene vacío o muy
+    /// antiguo, desde el límite de <see cref="DiasNovedades"/> días. La API exige el rol AC-03.
+    /// </summary>
+    public async Task<IReadOnlyList<OrdenDto>> MisNovedadesAsync(DateTimeOffset? desde, CancellationToken cancellationToken)
+    {
+        var limite = tiempo.GetUtcNow().AddDays(-DiasNovedades);
+        var inicio = desde is { } fecha && fecha > limite ? fecha : limite;
+        var items = await repositorio.NovedadesAsignadasAsync(contexto.UsuarioId, inicio, MaximoNovedades, cancellationToken);
+        return items.Select(OrdenDto.Desde).ToList();
     }
 
     /// <summary>Panel de UI-011: solo se ofrece a quien puede recibir la orden (RN-003), con su carga actual.</summary>

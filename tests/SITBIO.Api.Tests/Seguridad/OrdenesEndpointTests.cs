@@ -60,6 +60,7 @@ public class OrdenesEndpointTests(WebApplicationFactory<Program> fabrica) : ICla
                 ? new OrdenLeida(o, "PL-001", "SN-1", "Monitor", "Urgencias", "Carlos Ruiz", _tiquete.Codigo, _tiquete.TipoFalla, _tiquete.Descripcion, "Laura Gómez")
                 : null);
         _repositorio.ListarAsync(Arg.Any<FiltroOrdenes>(), Arg.Any<Guid?>(), Arg.Any<CancellationToken>()).Returns(([], 0));
+        _repositorio.NovedadesAsignadasAsync(Arg.Any<Guid>(), Arg.Any<DateTimeOffset>(), Arg.Any<int>(), Arg.Any<CancellationToken>()).Returns([]);
 
         var cliente = fabrica.WithWebHostBuilder(b => b
                 .UseSetting("Jwt:Clave", ClaveJwt)
@@ -207,6 +208,31 @@ public class OrdenesEndpointTests(WebApplicationFactory<Program> fabrica) : ICla
         Assert.Equal(HttpStatusCode.BadRequest, respuesta.StatusCode);
         using var problema = JsonDocument.Parse(await respuesta.Content.ReadAsStringAsync());
         Assert.True(problema.RootElement.GetProperty("errors").TryGetProperty("asignadas", out _));
+    }
+
+    [Fact]
+    public async Task MisNovedades_SoloElTecnicoYConElUsuarioDelToken()
+    {
+        var respuesta = await Cliente(CodigosRol.TecnicoMantenimiento).GetAsync($"{Ruta}/mis-novedades");
+
+        Assert.Equal(HttpStatusCode.OK, respuesta.StatusCode);
+        await _repositorio.Received(1).NovedadesAsignadasAsync(
+            _usuario.Id, Arg.Any<DateTimeOffset>(), GestionOrdenes.MaximoNovedades, Arg.Any<CancellationToken>());
+    }
+
+    [Theory]
+    [InlineData(CodigosRol.AdministradorSistema)]
+    [InlineData(CodigosRol.IngenieroBiomedico)]
+    [InlineData(CodigosRol.PersonalClinico)]
+    [InlineData(CodigosRol.GerenteBiomedico)]
+    [InlineData(CodigosRol.DirectivaInstitucional)]
+    [InlineData(CodigosRol.EnteRegulador)]
+    public async Task MisNovedades_OtrosRoles_NoConsultan(string rol)
+    {
+        var respuesta = await Cliente(rol).GetAsync($"{Ruta}/mis-novedades");
+
+        Assert.Equal(HttpStatusCode.Forbidden, respuesta.StatusCode);
+        await _repositorio.DidNotReceiveWithAnyArgs().NovedadesAsignadasAsync(default, default, default, default);
     }
 
     [Theory]

@@ -2,12 +2,15 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
+using System.Windows.Threading;
 using Sitbio.Desktop.ViewModels;
 
 namespace Sitbio.Desktop.Views;
 
 public partial class ShellView : UserControl
 {
+    private DispatcherTimer? _sondeoNovedades;
+
     public ShellView()
     {
         InitializeComponent();
@@ -19,7 +22,22 @@ public partial class ShellView : UserControl
             if (DataContext is ShellViewModel shell)
             {
                 shell.CargarAvisosCommand.Execute(null);
+
+                // El técnico ve la campana actualizada aunque la asignación ocurra con la sesión abierta.
+                _sondeoNovedades?.Stop();
+                if (shell.Alertas is { VeMisOrdenes: true } alertas)
+                {
+                    _sondeoNovedades = new DispatcherTimer { Interval = TimeSpan.FromSeconds(30) };
+                    _sondeoNovedades.Tick += (_, _) => alertas.CargarNovedadesCommand.Execute(null);
+                    _sondeoNovedades.Start();
+                }
             }
+        };
+
+        Unloaded += (_, _) =>
+        {
+            _sondeoNovedades?.Stop();
+            _sondeoNovedades = null;
         };
 
         // Como en el prototipo, salir de la caja la limpia y cierra el popup (los resultados no toman el foco).

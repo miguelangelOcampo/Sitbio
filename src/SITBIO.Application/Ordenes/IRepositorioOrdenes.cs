@@ -16,6 +16,12 @@ public interface IRepositorioOrdenes
     /// <summary>Orden por id; null si no existe, es de otro tenant o (con <paramref name="tecnicoId"/>) es de otro técnico.</summary>
     Task<OrdenLeida?> ObtenerAsync(Guid id, Guid? tecnicoId, CancellationToken cancellationToken);
 
+    /// <summary>
+    /// Asignaciones del técnico posteriores a <paramref name="desde"/>, de la más reciente a la más antigua,
+    /// para la campana de UI-016. El filtro del tenant lo aplica la persistencia (RN-008).
+    /// </summary>
+    Task<IReadOnlyList<OrdenLeida>> NovedadesAsignadasAsync(Guid tecnicoId, DateTimeOffset desde, int maximo, CancellationToken cancellationToken);
+
     /// <summary>Tiquete con seguimiento de cambios (la asignación cambia su estado); null si no existe o es de otro tenant.</summary>
     Task<Tiquete?> TiqueteAsync(Guid id, CancellationToken cancellationToken);
 

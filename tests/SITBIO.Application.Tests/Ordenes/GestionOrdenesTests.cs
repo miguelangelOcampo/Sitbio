@@ -198,4 +198,37 @@ public class GestionOrdenesTests
 
         await _repositorio.Received(1).ObtenerAsync(Arg.Any<Guid>(), _ingeniero, Arg.Any<CancellationToken>());
     }
+
+    // ---------- Campana del técnico: novedades de sus órdenes ----------
+
+    [Fact]
+    public async Task MisNovedades_ConsultaLasOrdenesDelTecnicoDelTokenDesdeLaFecha()
+    {
+        _contexto.Rol.Returns(CodigosRol.TecnicoMantenimiento);
+        _contexto.UsuarioId.Returns(_tecnico);
+        var (orden, _) = OrdenTrabajo.Correctiva(_tiquete, _tecnico, _ingeniero, null, null, Ahora.AddHours(-2));
+        _repositorio.NovedadesAsignadasAsync(Arg.Any<Guid>(), Arg.Any<DateTimeOffset>(), Arg.Any<int>(), Arg.Any<CancellationToken>())
+            .Returns([Leida(orden)]);
+        var desde = Ahora.AddHours(-3);
+
+        var novedades = await _caso.MisNovedadesAsync(desde, CancellationToken.None);
+
+        Assert.Equal((_tecnico, "TQT-000015"), (novedades.Single().TecnicoId, novedades.Single().CodigoTiquete));
+        await _repositorio.Received(1).NovedadesAsignadasAsync(_tecnico, desde, GestionOrdenes.MaximoNovedades, Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task MisNovedades_SinDesdeOConFechaMuyAntigua_UsaElLimiteDeDias()
+    {
+        _contexto.Rol.Returns(CodigosRol.TecnicoMantenimiento);
+        _contexto.UsuarioId.Returns(_tecnico);
+        _repositorio.NovedadesAsignadasAsync(Arg.Any<Guid>(), Arg.Any<DateTimeOffset>(), Arg.Any<int>(), Arg.Any<CancellationToken>())
+            .Returns([]);
+        var limite = Ahora.AddDays(-GestionOrdenes.DiasNovedades);
+
+        await _caso.MisNovedadesAsync(null, CancellationToken.None);
+        await _caso.MisNovedadesAsync(Ahora.AddDays(-90), CancellationToken.None);
+
+        await _repositorio.Received(2).NovedadesAsignadasAsync(_tecnico, limite, GestionOrdenes.MaximoNovedades, Arg.Any<CancellationToken>());
+    }
 }

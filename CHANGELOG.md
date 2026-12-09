@@ -4,6 +4,9 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y 
 
 ## [Sin publicar]
 
+### Agregado
+- Notificaciones de asignación para el Técnico de Mantenimiento (AC-03): `GET /api/v1/ordenes/mis-novedades?desde=` y campana con el número de órdenes nuevas; «Ver orden» abre UI-012 y la campana se actualiza cada 30 segundos mientras la sesión está abierta.
+
 ## [1.3.0] - 2026-11-21
 
 Exportación a PDF con gráficos, planes como el prototipo con aviso por correo, notificaciones de los tiquetes propios, panel lateral del tiquete, tema de Windows y foto de perfil. Incluye todo lo de la versión 1.2.0.

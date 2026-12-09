@@ -69,6 +69,20 @@ public sealed class ServicioPreferenciasArchivoTests : IDisposable
     }
 
     [Fact]
+    public void CampanaDelTecnico_GuardaYLeeLaRevisionDeOrdenesPorUsuario()
+    {
+        var servicio = new ServicioPreferenciasArchivo(_carpeta);
+        var usuario = Guid.NewGuid();
+        var fecha = new DateTimeOffset(2026, 12, 8, 15, 30, 0, TimeSpan.Zero);
+
+        servicio.Guardar(new Preferencias().ConRevisionOrdenes(usuario, fecha));
+
+        var leidas = new ServicioPreferenciasArchivo(_carpeta).Leer();
+        Assert.Equal(fecha, leidas.RevisionOrdenesDe(usuario));
+        Assert.Null(leidas.RevisionOrdenesDe(Guid.NewGuid()));
+    }
+
+    [Fact]
     public void Guardar_SobrescribeLaPreferenciaAnterior()
     {
         var servicio = new ServicioPreferenciasArchivo(_carpeta);

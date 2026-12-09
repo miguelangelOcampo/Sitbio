@@ -17,6 +17,7 @@ public static class OrdenesEndpoints
     public const string PoliticaConsulta = "ConsultaOrdenes";
     public const string PoliticaEjecucion = "EjecucionOrdenes";
     public const string PoliticaAprobacion = "AprobacionOrdenes";
+    public const string PoliticaNovedades = "NovedadesOrdenes";
 
     /// <summary>Único valor de <c>asignadas</c>: las órdenes del usuario del token.</summary>
     public const string AsignadasAMi = "me";
@@ -30,6 +31,7 @@ public static class OrdenesEndpoints
             .AddPolicy(PoliticaAsignacion, politica => politica.RequireRole(CodigosRol.IngenieroBiomedico))
             .AddPolicy(PoliticaEjecucion, politica => politica.RequireRole(CodigosRol.TecnicoMantenimiento))
             .AddPolicy(PoliticaAprobacion, politica => politica.RequireRole(CodigosRol.IngenieroBiomedico))
+            .AddPolicy(PoliticaNovedades, politica => politica.RequireRole(CodigosRol.TecnicoMantenimiento))
             .AddPolicy(PoliticaConsulta, politica => politica.RequireRole(
                 CodigosRol.AdministradorSistema,
                 CodigosRol.IngenieroBiomedico,
@@ -66,6 +68,12 @@ public static class OrdenesEndpoints
                 Results.Ok(await caso.TecnicosAsync(cancellationToken)))
             .WithName("ListarTecnicosAsignables")
             .RequireAuthorization(PoliticaAsignacion);
+
+        // Campana de UI-016: solo el técnico ve las asignaciones de sus propias órdenes.
+        grupo.MapGet("/mis-novedades", async (GestionOrdenes caso, DateTimeOffset? desde, CancellationToken cancellationToken) =>
+                Results.Ok(await caso.MisNovedadesAsync(desde, cancellationToken)))
+            .WithName("MisNovedadesOrdenes")
+            .RequireAuthorization(PoliticaNovedades);
 
         grupo.MapGet("/{id:guid}", async (Guid id, GestionOrdenes caso, CancellationToken cancellationToken) =>
                 Results.Ok(await caso.ObtenerAsync(id, cancellationToken)))

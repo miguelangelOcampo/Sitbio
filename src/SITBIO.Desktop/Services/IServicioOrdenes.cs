@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net.Http;
 using System.Text.Json;
 
@@ -19,6 +20,9 @@ public interface IServicioOrdenes
 
     /// <summary>GET /ordenes: de la más urgente a la menos urgente; con <c>AsignadasAMi</c>, solo las del técnico.</summary>
     Task<PaginaOrdenes> ListarAsync(FiltroOrdenes filtro, CancellationToken cancellationToken);
+
+    /// <summary>GET /ordenes/mis-novedades: asignaciones propias desde la fecha (campana de UI-016; solo AC-03).</summary>
+    Task<IReadOnlyList<Orden>> MisNovedadesAsync(DateTimeOffset desde, CancellationToken cancellationToken);
 
     /// <summary>PATCH /ordenes/{id}/estado: «iniciar», «pausar» o «cerrar» (solo el técnico asignado).</summary>
     Task<Orden> CambiarEstadoAsync(Guid ordenId, string accion, CancellationToken cancellationToken);
@@ -184,6 +188,15 @@ public sealed class ServicioOrdenesHttp(ClienteApi cliente) : IServicioOrdenes
         return PeticionApi.EnviarAsync<PaginaOrdenes>(cliente, HttpMethod.Get, ruta, null, MensajeConsulta, cancellationToken);
     }
 
+    public Task<IReadOnlyList<Orden>> MisNovedadesAsync(DateTimeOffset desde, CancellationToken cancellationToken) =>
+        PeticionApi.EnviarAsync<IReadOnlyList<Orden>>(
+            cliente,
+            HttpMethod.Get,
+            $"ordenes/mis-novedades?desde={Uri.EscapeDataString(desde.UtcDateTime.ToString("O", CultureInfo.InvariantCulture))}",
+            null,
+            MensajeNovedades,
+            cancellationToken);
+
     public Task<Orden> ObtenerAsync(Guid ordenId, CancellationToken cancellationToken) =>
         PeticionApi.EnviarAsync<Orden>(cliente, HttpMethod.Get, $"ordenes/{ordenId}", null, MensajeObtener, cancellationToken);
 
@@ -239,6 +252,13 @@ public sealed class ServicioOrdenesHttp(ClienteApi cliente) : IServicioOrdenes
     {
         403 => "Tu rol no permite consultar órdenes de trabajo.",
         >= 500 => "El servidor no pudo consultar las órdenes. Intenta de nuevo en unos minutos.",
+        _ => null,
+    };
+
+    private static string? MensajeNovedades(int estado) => estado switch
+    {
+        403 => "Tu rol no permite consultar tus órdenes de trabajo.",
+        >= 500 => "El servidor no pudo consultar tus órdenes. Intenta de nuevo en unos minutos.",
         _ => null,
     };
 
